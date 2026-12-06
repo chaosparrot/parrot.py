@@ -55,17 +55,18 @@ def detect_wav_frames(input_file, detection_state, progress_callback = None):
     wf.close()
     return detection_frames, number_channels
 
-def process_wav_file(input_file, srt_file, output_file, thresholds_file, labels, progress_callback = None, comparison_srt_file = None, override_file = None, print_statistics = False):
+def process_wav_file(input_file, srt_file, output_file, thresholds_file, labels, progress_callback = None, comparison_srt_file = None, override_file = None, print_statistics = False, strategy = None, threshold_detection = None):
     ms_per_frame = MS_PER_FRAME
     sample_width = 2# 16 bit = 2 bytes
     
-    detection_strategy = CURRENT_DETECTION_STRATEGY
+    detection_strategy = strategy if strategy else CURRENT_DETECTION_STRATEGY
     
     detection_labels = []
     override_labels = []
     for label in labels:
         detection_labels.append(DetectionLabel(label, 0, 0, "", 0, 0, 0, 0, 0))
     detection_state = DetectionState(detection_strategy, "recording", ms_per_frame, 0, True, 0, 0, 0, 0, detection_labels, None, [])
+    detection_state.threshold_detection = threshold_detection
     
     # Add manual overrides if the override file exists
     if override_file is not None and os.path.exists(override_file):
@@ -530,7 +531,8 @@ def post_processing(frames: List[DetectionFrame], detection_state: DetectionStat
 def determine_detection_state(detection_frames: List[DetectionFrame], detection_state: DetectionState) -> DetectionState:
     dBFS_frames = np.array([frame.dBFS for frame in detection_frames])
     spectral_flux_frames = np.array([frame.spectral_flux for frame in detection_frames])
-    threshold_confidence = 1 if THRESHOLD_DETECTION == "strict" else 0.5
+    threshold_detection = detection_state.threshold_detection or THRESHOLD_DETECTION
+    threshold_confidence = 1 if threshold_detection == "strict" else 0.5
     
     # Calculate the onset thresholds using spectral flux
     spectral_flux_max = np.percentile(spectral_flux_frames, 95)
