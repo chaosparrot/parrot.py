@@ -19,7 +19,6 @@ from gui.formatters import duration_text, spoken_duration
 from lib.recordings import get_label_dir, get_recorded_at
 from lib.print_status import get_quantity_rating, QUANTITIES
 from lib.wav import wav_duration
-from gui import content
 
 SOUND_COLUMN, DATA_COLUMN, DETECTED_COLUMN = 0, 1, 2
 
@@ -349,13 +348,8 @@ class SoundsPage(QWidget):
                 recordings = _newest_first(self.app_state.get_recordings_for_label(label))
                 self._sound_header_update(label, recordings)
                 if not recordings:
-                    message.setVisible(False)
-                    self._fill_empty_state(layout, self._build_empty_panel(
-                        f"“{label}” has no recordings yet",
-                        f"Record a few short takes of this sound. Around "
-                        f"{self._MIN_TRAIN_SECONDS}s of detected sound is the "
-                        f"minimum to train on; 40s or more trains noticeably better.",
-                        self._add_recording_text(label), self._on_add_recording))
+                    message.setVisible(True)
+                    message.setText(f"“{label}” has no recordings yet")
 
             if recordings:
                 message.setVisible(False)
@@ -412,8 +406,6 @@ class SoundsPage(QWidget):
         self.message_label.setVisible(True)
 
     # ---- empty states --------------------------------------------------
-
-    _MIN_TRAIN_SECONDS = content.MIN_TRAIN_SECONDS
 
     @staticmethod
     def _short(label, limit=18):
