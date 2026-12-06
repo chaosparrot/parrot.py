@@ -348,8 +348,12 @@ class SoundsPage(QWidget):
                 recordings = _newest_first(self.app_state.get_recordings_for_label(label))
                 self._sound_header_update(label, recordings)
                 if not recordings:
-                    message.setVisible(True)
-                    message.setText(f"“{label}” has no recordings yet")
+                    message.setVisible(False)
+                    # The empty-state heading, without the body or button
+                    panel = self._build_empty_panel(
+                        f"“{label}” has no recordings yet", "", None, None)
+                    panel.body.setVisible(False)
+                    self._fill_empty_state(layout, panel)
 
             if recordings:
                 message.setVisible(False)
