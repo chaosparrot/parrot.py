@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QEvent, QTimer, QElapsedTimer, QSize, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QPushButton
 from gui.widgets.audio_graph import AudioGraph, GRAPH_DISPLAY_WAVEFORM
 from gui.services import playback
-from gui import icons, theme
+from gui import components, icons, theme
 from gui.formatters import recorded_at, duration_text
 from lib.recordings import get_recorded_at
 from lib.wav import wav_duration, UnreadableWav
@@ -29,15 +29,17 @@ class RecordingCard(QFrame):
     playback_started = pyqtSignal(object)
     playback_failed = pyqtSignal(str)
     picked = pyqtSignal(object)
+    action = pyqtSignal(object, str)
     range_selected = pyqtSignal(object)
 
-    def __init__(self, name, label, wav_path, srt_path, parent=None):
+    def __init__(self, name, label, wav_path, srt_path, mics=1, parent=None):
         super().__init__(parent)
         # The audio graph inside asks to grow even at a fixed height, so without
         # this a lone card soaks up the page's spare height around its title
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.label = label
         self.wav_path = wav_path
+        self.mics = mics
         self.srt_path = srt_path
 
         t = theme.colors()
@@ -101,7 +103,7 @@ class RecordingCard(QFrame):
 
         length = wav_duration(self.wav_path)
         if length:
-            meta = QLabel(duration_text(length))
+            meta = QLabel(duration_text(length) + (f"   ·   {self.mics} mics" if self.mics > 1 else ""))
             meta.setStyleSheet(f"color: {t['text_dim']}; border: none; background: transparent;")
             row.addWidget(meta)
 
@@ -112,9 +114,25 @@ class RecordingCard(QFrame):
         row.addWidget(self._detection_note)
 
         row.addStretch()
+
+        self.menu_btn = components.more_button(
+            "Move, open folder, or delete this recording",
+            f"Actions for {title_text}", self._fill_menu, beside=self.play_btn)
+        row.addWidget(self.menu_btn)
+
         self.play_btn.setAccessibleName(
             f"{title_text}, {duration_text(length)}" if length else title_text)
         return row
+
+    def _fill_menu(self, menu):
+        self.picked.emit(self)
+        for label, name in (("Move to another sound…", "move"),
+                            ("Open folder", "open")):
+            act = menu.addAction(label)
+            act.triggered.connect(lambda _checked=False, n=name: self.action.emit(self, n))
+        menu.addSeparator()
+        delete_act = menu.addAction("Delete recording")
+        delete_act.triggered.connect(lambda: self.action.emit(self, "delete"))
 
     def build_audio_graph(self):
         """Build it, or say the file can't be read. Runs once."""
