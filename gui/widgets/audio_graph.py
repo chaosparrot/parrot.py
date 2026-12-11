@@ -111,6 +111,7 @@ class AudioGraph(QWidget):
         self._graph_display = GRAPH_DISPLAY_WAVEFORM
         self._spectrogram = None  # cached (image, levels, nfft, hop)
         self._regions = []
+        self._regions_visible = True
         self._selection = None    # (start, end) seconds, or None
         self._selection_anchor = None  # where the drag began, None between drags
         self._colors = theme.colors()
@@ -282,8 +283,14 @@ class AudioGraph(QWidget):
                 pen=pg.mkPen(QColor(*self._colors["detect_pen"])),
             )
             region.setZValue(Z_DETECTION_REGIONS)
+            region.setVisible(self._regions_visible)
             self.plot.addItem(region)
             self._regions.append(region)
+
+    def set_regions_visible(self, visible):
+        self._regions_visible = visible
+        for region in self._regions:
+            region.setVisible(visible)
 
     # ---- graph display -------------------------------------------------
 

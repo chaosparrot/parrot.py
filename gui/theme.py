@@ -108,6 +108,20 @@ _STYLESHEET = Template("""
     QTreeWidget:focus { border: 2px solid $focus; }
     QTreeWidget::item { padding: 4px 2px; }
     QTreeWidget::item:selected { background-color: $selection; color: $text_bright; }
+    /* Menus. The QWidget rule reaches QMenu too, and a menu touched by a
+       stylesheet no longer draws its hovered item from the palette, so every
+       state is spelled out here. */
+    QMenu {
+        background-color: $panel; color: $text;
+        border: 1px solid $control_border; padding: 4px;
+    }
+    QMenu::item {
+        padding: 6px 28px 6px 12px; border-radius: $radius;
+        background-color: transparent;
+    }
+    QMenu::item:selected { background-color: $button_hover; color: $text_bright; }
+    QMenu::item:disabled { color: $disabled_text; }
+    QMenu::separator { height: 1px; background-color: $border; margin: 4px 8px; }
     QHeaderView::section {
         background-color: $toolbar; color: $text_dim; border: none;
         border-bottom: 1px solid $border; padding: 6px 8px; font-weight: bold;

@@ -74,6 +74,8 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.keys_label = QLabel("")
         self.keys_label.setStyleSheet(f"color: {theme.colors()['text_dim']}; padding-right: 8px;")
+        # Clipped rather than holding the window wider than its minimum
+        self.keys_label.setMinimumWidth(1)
         self.status_bar.addPermanentWidget(self.keys_label)
         self._refresh_keys_label()
 
