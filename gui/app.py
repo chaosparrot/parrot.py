@@ -1,11 +1,11 @@
 from PyQt6.QtWidgets import QApplication
-from gui import theme
+from gui import theme, indicator_style
 
 
 def create_app(argv):
     app = QApplication(argv)
     app.setApplicationName("Parrot.py")
-    app.setStyle("Fusion")
+    indicator_style.install(app)
     theme.apply(app)
 
     # Imported after QApplication: the window pulls in config, which imports

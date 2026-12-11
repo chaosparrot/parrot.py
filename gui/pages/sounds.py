@@ -1,12 +1,13 @@
 import os
 from PyQt6.QtWidgets import (
-    QWidget, QHBoxLayout, QVBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
-    QHeaderView, QSplitter, QScrollArea, QFrame, QPushButton, QRadioButton,
+    QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
+    QHeaderView, QSplitter, QScrollArea, QFrame, QPushButton,
     QMenu, QInputDialog, QMessageBox
 )
 from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtGui import QColor
 from gui.widgets.recording_card import RecordingCard
+from gui.widgets.view_options import ViewOptions
 from gui.widgets.audio_graph import GRAPH_DISPLAY_WAVEFORM, GRAPH_DISPLAY_SPECTROGRAM
 from gui.widgets.confirm_dialog import confirm_destructive
 from gui.widgets.new_sound_dialog import prompt_new_sound_name
@@ -31,7 +32,8 @@ CARD_KEYS = (
 CARD_ACTIONS_THAT_REPEAT = (RecordingCard.seek_back, RecordingCard.seek_forward)
 
 KEYBINDING_HINT = (f"Space play  ·  ←→ seek  ·  {keys.go_to_start_key_name()} start  ·  "
-                   "Z zoom  ·  Esc deselect/start")
+                   "Z zoom  ·  Esc deselect/start  ·  N normalize  ·  S spectrogram  ·  "
+                   "D detection  ·  E expand  ·  ↑↓ select")
 
 
 def _card_action(event):
@@ -41,9 +43,15 @@ def _card_action(event):
     return None
 
 
+# Decision - hotkeys take priority over type-to-search since we're not dealing
+# with a very big set and user can use arrows
+PAGE_LETTERS = (Qt.Key.Key_N, Qt.Key.Key_S, Qt.Key.Key_D, Qt.Key.Key_E, Qt.Key.Key_Z)
+
+
 def _sound_list_keeps(event):
     """Home for its first sound, and letters so typing a name finds it."""
-    return event.key() == Qt.Key.Key_Home or event.text().isalnum()
+    return event.key() == Qt.Key.Key_Home or (
+        event.text().isalnum() and event.key() not in PAGE_LETTERS)
 
 
 class SoundsPage(QWidget):
@@ -52,7 +60,7 @@ class SoundsPage(QWidget):
     │ Sound  Data  Detect.││ sound_title                                     menu_btn │
     │ pop    Good  1m 04s ││ sound_stats                                              │
     │ ss     Good   51.0s ││ sound_quantity                                           │
-    │                     ││                   _graph_display_buttons   normalize_btn │
+    │                     ││                                             view_options │
     │                     │├ cards_scroll ────────────────────────────────────────────┤
     │                     ││ ┌ cards_container ─────────────────────────────────────┐ │
     │                     ││ │ ┌ RecordingCard ───────────────────────────────────┐ │ │
@@ -71,9 +79,11 @@ class SoundsPage(QWidget):
         super().__init__(parent)
         self.app_state = app_state
         self._cards = []
-        self._active_card = None
+        self._active_card = None     # last started
+        self._selected_card = None   # keyboard target
         self._graph_display = GRAPH_DISPLAY_WAVEFORM
         self._normalized = True
+        self._regions_visible = True
         self._scroll_and_card_to_restore = None
 
         # Stagger audio graph builds to not stall the main thread (50-220 ms each)
@@ -159,22 +169,6 @@ class SoundsPage(QWidget):
         self.sound_header.setStyleSheet(
             f"QFrame#soundHeader {{ background-color: {t['toolbar']}; "
             f"border-bottom: 1px solid {t['border']}; }}")
-        setting_toggle_style = (
-            # t['text'], not t['text_dim'], for color contrast
-            f"#settingToggle {{ background-color: {t['button']}; "
-            f"color: {t['text']}; border: 1px solid {t['control_border']}; "
-            f"border-radius: {t['radius']}; padding: 5px 14px; spacing: 0px; }} "
-            f"#settingToggle::indicator {{ width: 0px; height: 0px; }} "
-            f"#settingToggle:checked {{ background-color: {t['panel']}; "
-            f"color: {t['text_bright']}; border: 1px solid {t['accent']}; }} "
-            f"#settingToggle:hover {{ color: {t['text_bright']}; }} "
-            f"#settingToggle:focus {{ "
-            f"border: 2px solid {t['focus']}; padding: 4px 13px; }} "
-            f"#settingToggle:disabled {{ background-color: {t['disabled_bg']}; "
-            f"color: {t['disabled_text']}; border: 1px solid {t['control_border']}; }}")
-        for b in list(self._graph_display_buttons.values()) + [self.normalize_btn]:
-            b.setStyleSheet(setting_toggle_style)
-        self.graph_display_label.setStyleSheet(f"color: {t['text_dim']};")
         self.cards_scroll.setStyleSheet(
             f"QScrollBar:vertical {{ width: 16px; background: {t['base']}; }} "
             # Transparent until focused, so the ring doesn't shift the cards
@@ -206,39 +200,23 @@ class SoundsPage(QWidget):
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 10, 0, 0)
         actions.addStretch()
-
-        self.graph_display_label = QLabel("View:")
-        actions.addWidget(self.graph_display_label)
-        # Radio buttons styled as toggles: a screen reader hears one choice of
-        # two, and arrow keys switch. Siblings in one parent are exclusive.
-        graph_display_box = QWidget()
-        graph_display_box.setAccessibleName("View")
-        box_layout = QHBoxLayout(graph_display_box)
-        box_layout.setContentsMargins(0, 0, 0, 0)
-        self._graph_display_buttons = {}
-        for graph_display, text in ((GRAPH_DISPLAY_WAVEFORM, "Waveform"),
-                                    (GRAPH_DISPLAY_SPECTROGRAM, "Spectrogram")):
-            btn = QRadioButton(text)
-            btn.setObjectName("settingToggle")
-            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            btn.setChecked(graph_display == self._graph_display)
-            btn.toggled.connect(
-                lambda checked, m=graph_display: checked and self._cards_set_graph_display(m))
-            self._graph_display_buttons[graph_display] = btn
-            box_layout.addWidget(btn)
-        actions.addWidget(graph_display_box)
-
-        self.normalize_btn = QPushButton("Normalize")
-        self.normalize_btn.setObjectName("settingToggle")
-        self.normalize_btn.setCheckable(True)
-        self.normalize_btn.setChecked(self._normalized)
-        self.normalize_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.normalize_btn.setToolTip("Scale each waveform to its loudest point")
-        self.normalize_btn.toggled.connect(self._cards_set_normalized)
-        actions.addSpacing(12)
-        actions.addWidget(self.normalize_btn)
+        self.view_options = ViewOptions()
+        self.view_options.setAccessibleName("View options")
+        self._add_view_options()
+        actions.addWidget(self.view_options)
         v.addLayout(actions)
         return header
+
+    def _add_view_options(self):
+        self.view_options.add_choice(
+            [("Waveform", "S", GRAPH_DISPLAY_WAVEFORM),
+             ("Spectrogram", "S", GRAPH_DISPLAY_SPECTROGRAM)],
+            lambda: self._graph_display, self._cards_set_graph_display)
+        self.view_options.add_toggle(
+            "Normalize", "N", lambda: self._normalized, self._toggle_normalized,
+            enabled=lambda: self._graph_display == GRAPH_DISPLAY_WAVEFORM)
+        self.view_options.add_toggle(
+            "Detection", "D", lambda: self._regions_visible, self._toggle_regions_visible)
 
     # ---- data ----------------------------------------------------------
 
@@ -290,6 +268,7 @@ class SoundsPage(QWidget):
                 _cards_container_new
                 _card_new, per recording
             _cards_swap_in
+            _mark_selected, the first card
             _cards_set_tab_order
             _audio_graphs_build (staggered)
             _cards_destroy_later -> _cards_destroy
@@ -302,9 +281,12 @@ class SoundsPage(QWidget):
         for card in self._cards:
             card.stop()
         self._active_card = None
+        self._selected_card = None
         old_cards = self._cards
         cards_container, self._cards = self._cards_build(label, recordings)
         old_cards_container = self._cards_swap_in(cards_container)
+        if self._cards:
+            self._mark_selected(self._cards[0])
         self._cards_set_tab_order()
         self._audio_graphs_build(self._cards)
         self._cards_destroy_later(old_cards, old_cards_container)
@@ -338,17 +320,19 @@ class SoundsPage(QWidget):
         return cards_container, cards
 
     def _card_new(self, label, rec):
-        """One recording's card, in the current graph display and normalize setting."""
+        """One recording's card, in the current view options."""
         base = os.path.splitext(rec["filename"])[0]
         card = RecordingCard(base, label, rec["wav_path"], rec["srt_path"], rec["mics"])
         card.set_graph_display(self._graph_display)
         card.set_normalized(self._normalized)
+        card.set_regions_visible(self._regions_visible)
         card.playback_started.connect(self._on_card_playback_started)
-        card.picked.connect(self._on_card_picked)
+        card.picked.connect(self._select_card)
         card.range_selected.connect(self._on_card_range_selected)
         card.playback_failed.connect(self._on_card_playback_failed)
         card.action.connect(self._on_card_action)
         card.play_btn.installEventFilter(self)
+        card.menu_btn.installEventFilter(self)
         return card
 
     def _cards_container_new(self):
@@ -419,15 +403,26 @@ class SoundsPage(QWidget):
 
     def _cards_set_graph_display(self, graph_display):
         self._graph_display = graph_display
-        # Normalize scales the waveform's height. Spectrograms are always scaled
-        # to each take's loudest bin
-        self.normalize_btn.setEnabled(graph_display == GRAPH_DISPLAY_WAVEFORM)
         self._graph_displays_set(self._cards)
 
-    def _cards_set_normalized(self, normalized):
-        self._normalized = normalized
+    def _toggle_graph_display(self):
+        self._cards_set_graph_display(
+            GRAPH_DISPLAY_SPECTROGRAM if self._graph_display == GRAPH_DISPLAY_WAVEFORM
+            else GRAPH_DISPLAY_WAVEFORM)
+
+    def _toggle_normalized(self):
+        # Normalize scales the waveform's height. Spectrograms are always scaled
+        # to each take's loudest bin
+        if self._graph_display != GRAPH_DISPLAY_WAVEFORM:
+            return
+        self._normalized = not self._normalized
         for card in self._cards:
-            card.set_normalized(normalized)
+            card.set_normalized(self._normalized)
+
+    def _toggle_regions_visible(self):
+        self._regions_visible = not self._regions_visible
+        for card in self._cards:
+            card.set_regions_visible(self._regions_visible)
 
     def _on_card_playback_started(self, card):
         for other in self._cards:
@@ -435,43 +430,111 @@ class SoundsPage(QWidget):
                 other.stop()
         self._active_card = card
 
-    def _on_card_picked(self, card):
-        self._active_card = card
-
     def _on_card_range_selected(self, card):
         for other in self._cards:
             if other is not card:
                 other.deselect()
-        # deselect() restarts a playing card, which makes it active
-        self._active_card = card
+        # deselect() restarts a playing card, which selects it
+        self._select_card(card)
+
+    def _select_card(self, card):
+        """Builds its audio graph ahead of the staggered queue: it's about to be used."""
+        card.build_audio_graph()
+        if card is not self._selected_card:
+            self._mark_selected(card)
+
+    def _mark_selected(self, card):
+        if self._selected_card is not None:
+            self._selected_card.set_selected(False)
+        self._selected_card = card
+        card.set_selected(True)
+
+    def _step_selection(self, step):
+        index = self._cards.index(self._selected_card) if self._selected_card in self._cards else 0
+        card = self._cards[max(0, min(len(self._cards) - 1, index + step))]
+        self._select_card(card)
+        self.cards_scroll.ensureWidgetVisible(card)
 
     def _on_card_playback_failed(self, message):
         QMessageBox.warning(self, "Playback", message)
 
     def eventFilter(self, obj, event):
-        if (event.type() == QEvent.Type.KeyPress and _card_action(event)
-                and self._card_for_keys() is not None
-                and not (obj is self.sound_list and _sound_list_keeps(event))):
+        if (event.type() == QEvent.Type.KeyPress and obj is self.sound_list
+                and keys.has_no_modifiers(event) and event.key() in PAGE_LETTERS):
             self.keyPressEvent(event)
+            return True   # never type-to-find, even on a sound with nothing to act on
+        # A focused button would move focus on the arrows instead
+        if (event.type() == QEvent.Type.KeyPress and keys.has_no_modifiers(event)
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+                and any(obj in (c.play_btn, c.menu_btn) for c in self._cards)):
+            self._step_selection(-1 if event.key() == Qt.Key.Key_Up else 1)
+            card = self._selected_card
+            # An unreadable card's Play is disabled and can't take focus
+            (card.play_btn if card.play_btn.isEnabled() else card.menu_btn).setFocus(
+                Qt.FocusReason.OtherFocusReason)
             return True
+        # The card area would scroll on the arrows; the page's keys win
+        if event.type() == QEvent.Type.KeyPress and (
+                (obj is self.cards_scroll
+                 and event.key() not in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab))
+                or (_card_action(event) and self._card_for_keys() is not None
+                    and not (obj is self.sound_list and _sound_list_keeps(event)))):
+            event.accept()
+            self.keyPressEvent(event)
+            return event.isAccepted()
         return super().eventFilter(obj, event)
 
     def keyPressEvent(self, event):
         action = _card_action(event)
         # The list passes up its own keys it has no use for, like Home on the first sound
-        if action is None or (self.sound_list.hasFocus() and _sound_list_keeps(event)):
+        if action is not None and not (self.sound_list.hasFocus() and _sound_list_keeps(event)):
+            card = self._card_for_keys()
+            if card is not None and not (event.isAutoRepeat()
+                                         and action not in CARD_ACTIONS_THAT_REPEAT):
+                action(card)
+            return
+        if not self._cards or not keys.has_no_modifiers(event):
             super().keyPressEvent(event)
             return
-        card = self._card_for_keys()
-        if card is None or (event.isAutoRepeat() and action not in CARD_ACTIONS_THAT_REPEAT):
-            return
-        action(card)
+        key = event.key()
+        toggle = self._toggle_for_key(key)
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self._step_selection(1 if key == Qt.Key.Key_Down else -1)
+        elif toggle is None:
+            super().keyPressEvent(event)
+        elif not event.isAutoRepeat():
+            toggle()
+            self.view_options.sync()
+
+    def _toggle_selected_expanded(self):
+        card = self._selected_card
+        card.toggle_expanded()
+        # Lay out the new height first, or the scroll range is still the old one
+        card.layout().activate()
+        self.cards_scroll.widget().layout().activate()
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        self.cards_scroll.ensureWidgetVisible(card)
+
+    def _toggle_for_key(self, key):
+        return {
+            Qt.Key.Key_E: self._toggle_selected_expanded,
+            Qt.Key.Key_N: self._toggle_normalized,
+            Qt.Key.Key_S: self._toggle_graph_display,
+            Qt.Key.Key_D: self._toggle_regions_visible,
+        }.get(key)
 
     def keybinding_hint(self):
         return KEYBINDING_HINT
 
     def _card_for_keys(self):
-        return self._active_card or next((c for c in self._cards if c.playable()), None)
+        """The selected card. If it's unreadable, the one playing, else the
+        first that can play."""
+        card = self._selected_card
+        if card is not None and card.playable():
+            return card
+        if self._active_card is not None and self._active_card._playing:
+            return self._active_card
+        return next((c for c in self._cards if c.playable()), None)
 
     def _current_label(self):
         item = self.sound_list.currentItem()

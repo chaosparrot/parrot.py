@@ -24,6 +24,7 @@ class RecordingCard(QFrame):
     spectrogram with detection overlaid, and playback."""
 
     AUDIO_GRAPH_HEIGHT = 150
+    AUDIO_GRAPH_EXPANDED_HEIGHT = 440
     SEEK_FRACTION_OF_VIEW = 0.1
 
     playback_started = pyqtSignal(object)
@@ -43,14 +44,14 @@ class RecordingCard(QFrame):
         self.srt_path = srt_path
 
         t = theme.colors()
-        self.setStyleSheet(
-            "RecordingCard { border: 1px solid %s; border-radius: %s; "
-            "background-color: %s; }" % (t["border"], t["radius"], t["card"]))
+        self._apply_border(False)
 
         self.audio_graph = None
         self._audio_graph_tried = False
         self._graph_display = GRAPH_DISPLAY_WAVEFORM
         self._normalized = False
+        self._regions_visible = True
+        self._expanded = False
 
         self._samples = None
         self._sample_rate = None
@@ -140,7 +141,7 @@ class RecordingCard(QFrame):
             return
         self._audio_graph_tried = True
         graph = AudioGraph()
-        graph.setFixedHeight(self.AUDIO_GRAPH_HEIGHT)
+        graph.setFixedHeight(self._audio_graph_height())
         problem = graph.load(self.wav_path, self.srt_path, self.label)
         if problem:
             graph.deleteLater()
@@ -156,12 +157,28 @@ class RecordingCard(QFrame):
         self.audio_graph = graph
         self.audio_graph.set_graph_display(self._graph_display)
         self.audio_graph.set_normalized(self._normalized)
+        self.audio_graph.set_regions_visible(self._regions_visible)
         self.audio_graph.seek_requested.connect(self._on_seek_requested)
         self.audio_graph.range_selected.connect(self._on_range_selected)
         self._layout.replaceWidget(self._placeholder, self.audio_graph)
         self._placeholder.setParent(None)
         self._placeholder.deleteLater()
         self._placeholder = None
+
+    def _audio_graph_height(self):
+        return self.AUDIO_GRAPH_EXPANDED_HEIGHT if self._expanded else self.AUDIO_GRAPH_HEIGHT
+
+    def set_selected(self, selected):
+        self._apply_border(selected)
+
+    def _apply_border(self, selected):
+        t = theme.colors()
+        color = t["accent"] if selected else t["border"]
+        self.setStyleSheet(
+            "RecordingCard { border: 1px solid %s; border-radius: %s; "
+            "background-color: %s; } "
+            "RecordingCard:hover { border-color: %s; }"
+            % (color, t["radius"], t["card"], color if selected else t["control_border"]))
 
     def set_graph_display(self, graph_display):
         # Remembered, so an audio graph built later starts in it
@@ -173,6 +190,18 @@ class RecordingCard(QFrame):
         self._normalized = normalized
         if self.audio_graph is not None:
             self.audio_graph.set_normalized(normalized)
+
+    def set_regions_visible(self, visible):
+        self._regions_visible = visible
+        if self.audio_graph is not None:
+            self.audio_graph.set_regions_visible(visible)
+
+    def toggle_expanded(self):
+        self._expanded = not self._expanded
+        self.build_audio_graph()
+        if self.audio_graph is not None:
+            self.audio_graph.setFixedHeight(self._audio_graph_height())
+        self.picked.emit(self)
 
     def playable(self):
         self.build_audio_graph()
@@ -200,6 +229,7 @@ class RecordingCard(QFrame):
         if not start <= self._playhead_position < end:
             self._playhead_position = start
         # Emit before playback.play(), so another card stops first and doesn't stop this stream
+        self.picked.emit(self)
         self.playback_started.emit(self)
 
         self._play_start_position = self._playhead_position
