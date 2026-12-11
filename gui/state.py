@@ -2,6 +2,8 @@ import contextlib
 import os
 from dataclasses import dataclass
 from typing import List
+from PyQt6.QtCore import QObject, pyqtSignal
+from gui.services import library_ops
 from lib import models, recordings
 from lib.typing import Checkpoint, TrainedAt
 
@@ -17,20 +19,23 @@ class ModelDetails:
     pkl_bytes: int
 
 
-class AppState:
-    """What the pages show, read off data/. Never writes. Detected time and
-    model details are cached, so a recording made or a model retrained while
-    the app is open shows after a restart."""
+class AppState(QObject):
+    """What the pages show, read off data/, and the edits that change it. A
+    model retrained while the app is open shows after a restart."""
+    recordings_changed = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self._duration_cache = {}
         self._model_details_cache = {}
+        self.recordings_changed.connect(self._invalidate_duration_cache)
 
     def get_sound_labels(self):
         return recordings.get_labels()
 
     def get_recordings_for_label(self, label):
-        return recordings.get_recordings(label)
+        """One per recording, however many mics recorded it"""
+        return recordings.one_per_recording(recordings.get_recordings(label))
 
     def get_label_duration_ms(self, label):
         """Cached: it parses every srt the label has."""
@@ -95,3 +100,38 @@ class AppState:
                 name, next((c for c in checkpoints if c.get("trained_at")), None)),
             pkl_bytes=os.path.getsize(pkl_path) if os.path.isfile(pkl_path) else 0,
         )
+
+    def _invalidate_duration_cache(self):
+        self._duration_cache.clear()
+
+    def _edit(self, op, *args):
+        try:
+            with library_ops.user_facing_errors():
+                result = op(*args)
+        except library_ops.LibraryOpError as exc:
+            # One that stopped halfway has changed files already
+            if not exc.refused:
+                self.recordings_changed.emit()
+            raise
+        self.recordings_changed.emit()
+        return result
+
+    def create_sound(self, name):
+        return self._edit(recordings.create_label, name)
+
+    def rename_sound(self, old, new):
+        return self._edit(recordings.rename_label, old, new)
+
+    def clone_sound(self, source, new):
+        return self._edit(recordings.clone_label, source, new)
+
+    def delete_sound(self, label):
+        self._edit(recordings.delete_label, label)
+
+    def delete_recording(self, wav_path):
+        """Every mic's file of it, see recordings.get_recording_wavs"""
+        self._edit(recordings.delete_recording, wav_path)
+
+    def move_recording(self, wav_path, label):
+        """Every mic's file of it, see recordings.get_recording_wavs"""
+        return self._edit(recordings.move_recording, wav_path, label)
