@@ -32,8 +32,7 @@ CARD_KEYS = (
 CARD_ACTIONS_THAT_REPEAT = (RecordingCard.seek_back, RecordingCard.seek_forward)
 
 KEYBINDING_HINT = (f"Space play  ·  ←→ seek  ·  {keys.go_to_start_key_name()} start  ·  "
-                   "Z zoom  ·  Esc deselect/start  ·  N normalize  ·  S spectrogram  ·  "
-                   "D detection  ·  E expand  ·  ↑↓ select")
+                   "Z zoom  ·  Esc deselect/start  ·  ↑↓ select")
 
 
 def _card_action(event):
@@ -45,7 +44,7 @@ def _card_action(event):
 
 # Decision - hotkeys take priority over type-to-search since we're not dealing
 # with a very big set and user can use arrows
-PAGE_LETTERS = (Qt.Key.Key_N, Qt.Key.Key_S, Qt.Key.Key_D, Qt.Key.Key_E, Qt.Key.Key_Z)
+PAGE_LETTERS = (Qt.Key.Key_Z,)
 
 
 def _sound_list_keeps(event):
@@ -209,14 +208,14 @@ class SoundsPage(QWidget):
 
     def _add_view_options(self):
         self.view_options.add_choice(
-            [("Waveform", "S", GRAPH_DISPLAY_WAVEFORM),
-             ("Spectrogram", "S", GRAPH_DISPLAY_SPECTROGRAM)],
+            [("Waveform", GRAPH_DISPLAY_WAVEFORM),
+             ("Spectrogram", GRAPH_DISPLAY_SPECTROGRAM)],
             lambda: self._graph_display, self._cards_set_graph_display)
         self.view_options.add_toggle(
-            "Normalize", "N", lambda: self._normalized, self._toggle_normalized,
+            "Normalize", lambda: self._normalized, self._toggle_normalized,
             enabled=lambda: self._graph_display == GRAPH_DISPLAY_WAVEFORM)
         self.view_options.add_toggle(
-            "Detection", "D", lambda: self._regions_visible, self._toggle_regions_visible)
+            "Detection", lambda: self._regions_visible, self._toggle_regions_visible)
 
     # ---- data ----------------------------------------------------------
 
@@ -331,6 +330,7 @@ class SoundsPage(QWidget):
         card.range_selected.connect(self._on_card_range_selected)
         card.playback_failed.connect(self._on_card_playback_failed)
         card.action.connect(self._on_card_action)
+        card.resized.connect(self._card_scroll_into_view)
         card.play_btn.installEventFilter(self)
         card.menu_btn.installEventFilter(self)
         return card
@@ -404,11 +404,6 @@ class SoundsPage(QWidget):
     def _cards_set_graph_display(self, graph_display):
         self._graph_display = graph_display
         self._graph_displays_set(self._cards)
-
-    def _toggle_graph_display(self):
-        self._cards_set_graph_display(
-            GRAPH_DISPLAY_SPECTROGRAM if self._graph_display == GRAPH_DISPLAY_WAVEFORM
-            else GRAPH_DISPLAY_WAVEFORM)
 
     def _toggle_normalized(self):
         # Normalize scales the waveform's height. Spectrograms are always scaled
@@ -497,31 +492,17 @@ class SoundsPage(QWidget):
             super().keyPressEvent(event)
             return
         key = event.key()
-        toggle = self._toggle_for_key(key)
         if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
             self._step_selection(1 if key == Qt.Key.Key_Down else -1)
-        elif toggle is None:
+        else:
             super().keyPressEvent(event)
-        elif not event.isAutoRepeat():
-            toggle()
-            self.view_options.sync()
 
-    def _toggle_selected_expanded(self):
-        card = self._selected_card
-        card.toggle_expanded()
+    def _card_scroll_into_view(self, card):
         # Lay out the new height first, or the scroll range is still the old one
         card.layout().activate()
         self.cards_scroll.widget().layout().activate()
         QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
         self.cards_scroll.ensureWidgetVisible(card)
-
-    def _toggle_for_key(self, key):
-        return {
-            Qt.Key.Key_E: self._toggle_selected_expanded,
-            Qt.Key.Key_N: self._toggle_normalized,
-            Qt.Key.Key_S: self._toggle_graph_display,
-            Qt.Key.Key_D: self._toggle_regions_visible,
-        }.get(key)
 
     def keybinding_hint(self):
         return KEYBINDING_HINT

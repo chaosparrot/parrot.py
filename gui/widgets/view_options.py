@@ -1,7 +1,6 @@
 """View options: how the audio on screen is shown, on the right of the row above it.
 
-The controls read their state from the page; ``sync()`` after a key changes
-one.
+The controls read their state from the page.
 """
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QRadioButton
@@ -34,15 +33,15 @@ class ViewOptions(QFrame):
 
     def add_choice(self, options, current, pick):
         """One of several, e.g. waveform or spectrogram. ``options`` are
-        (text, key, value); ``current()`` returns the value shown now."""
-        for text, key, value in options:
-            btn = self._add(QRadioButton(text), text, key)
+        (text, value); ``current()`` returns the value shown now."""
+        for text, value in options:
+            btn = self._add(QRadioButton(text), text)
             btn.clicked.connect(lambda _c=False, v=value: self._run(pick, v))
             self._synced.append(lambda b=btn, v=value: b.setChecked(current() == v))
         self.sync()
 
-    def add_toggle(self, text, key, checked, toggle, enabled=_always):
-        btn = self._add(QCheckBox(text), text, key)
+    def add_toggle(self, text, checked, toggle, enabled=_always):
+        btn = self._add(QCheckBox(text), text)
         btn.clicked.connect(lambda: self._run(toggle))
         self._synced.append(lambda b=btn: (
             b.setChecked(bool(checked())), b.setEnabled(enabled())))
@@ -52,10 +51,9 @@ class ViewOptions(QFrame):
         for refresh in self._synced:
             refresh()
 
-    def _add(self, btn, text, key):
+    def _add(self, btn, text):
         btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         btn.setAccessibleName(text)
-        btn.setToolTip(f"{text} - {key}")
         self._layout.addWidget(btn)
         return btn
 

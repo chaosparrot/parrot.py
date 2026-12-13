@@ -32,6 +32,7 @@ class RecordingCard(QFrame):
     picked = pyqtSignal(object)
     action = pyqtSignal(object, str)
     range_selected = pyqtSignal(object)
+    resized = pyqtSignal(object)
 
     def __init__(self, name, label, wav_path, srt_path, mics=1, parent=None):
         super().__init__(parent)
@@ -127,6 +128,10 @@ class RecordingCard(QFrame):
 
     def _fill_menu(self, menu):
         self.picked.emit(self)
+        expand_act = menu.addAction("Collapse" if self._expanded else "Expand")
+        expand_act.setEnabled(self.playable())
+        expand_act.triggered.connect(lambda: self.toggle_expanded())
+        menu.addSeparator()
         for label, name in (("Move to another sound…", "move"),
                             ("Open folder", "open")):
             act = menu.addAction(label)
@@ -202,6 +207,7 @@ class RecordingCard(QFrame):
         if self.audio_graph is not None:
             self.audio_graph.setFixedHeight(self._audio_graph_height())
         self.picked.emit(self)
+        self.resized.emit(self)
 
     def playable(self):
         self.build_audio_graph()
