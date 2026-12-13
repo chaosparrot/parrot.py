@@ -473,11 +473,17 @@ class SoundsPage(QWidget):
                 (obj is self.cards_scroll
                  and event.key() not in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab))
                 or (_card_action(event) and self._card_for_keys() is not None
-                    and not (obj is self.sound_list and _sound_list_keeps(event)))):
+                    and not (obj is self.sound_list and _sound_list_keeps(event))
+                    and not self._opens_card_menu(obj, event))):
             event.accept()
             self.keyPressEvent(event)
             return event.isAccepted()
         return super().eventFilter(obj, event)
+
+    def _opens_card_menu(self, obj, event):
+        """Space on a card's ⋯ is the button's, not play."""
+        return (event.key() == Qt.Key.Key_Space
+                and any(obj is c.menu_btn for c in self._cards))
 
     def keyPressEvent(self, event):
         action = _card_action(event)
