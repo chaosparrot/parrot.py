@@ -60,3 +60,14 @@ def play():
 
 def pause():
     return _button_icon(_draw_pause)
+
+
+def _draw_dots(painter, colour):
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colour)
+    for cx in (0.24, 0.5, 0.76):
+        painter.drawEllipse(QRectF(cx - 0.11, 0.39, 0.22, 0.22))
+
+
+def dots(size=13):
+    return _button_icon(_draw_dots, size)
