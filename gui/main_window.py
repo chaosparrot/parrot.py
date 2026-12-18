@@ -1,5 +1,5 @@
 from PyQt6.QtWidgets import (QMainWindow, QToolBar, QStackedWidget, QApplication,
-                             QStatusBar, QLabel)
+                             QStatusBar, QLabel, QSizePolicy, QWidget)
 from PyQt6.QtGui import QAction, QActionGroup
 from PyQt6.QtCore import Qt
 from gui import theme
@@ -7,12 +7,13 @@ from gui.state import AppState
 from gui.pages.home import HomePage
 from gui.pages.sounds import SoundsPage
 from gui.pages.models import ModelsPage
+from gui.widgets.audio_menu import AudioMenu
 
 
 class MainWindow(QMainWindow):
     """
     ┌ toolbar ─────────────────────────────────────────────────┐
-    │ [ Home ] [ Sounds ] ...    nav_actions                   │
+    │ [ Home ] [ Sounds ] ...    nav_actions       audio_menu  │
     ├ page_stack ──────────────────────────────────────────────┤
     │ individual page shown by _show_page()                    │
     │                                                          │
@@ -68,6 +69,14 @@ class MainWindow(QMainWindow):
                 lambda _checked, n=name, b=button: self._show_page(n, focus_page=b.hasFocus()))
             self.nav_actions[name] = action
         self.nav_actions["Home"].setChecked(True)
+
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        # Else the theme's QWidget rule paints it the window colour
+        spacer.setStyleSheet("background: transparent;")
+        toolbar.addWidget(spacer)
+        self.audio_menu = AudioMenu(self.app_state)
+        toolbar.addWidget(self.audio_menu)
 
         # Permanent widgets only: showMessage() would hide them
         self.status_bar = QStatusBar()

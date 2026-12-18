@@ -23,6 +23,7 @@ class AppState(QObject):
     """What the pages show, read off data/, and the edits that change it. A
     model retrained while the app is open shows after a restart."""
     recordings_changed = pyqtSignal()
+    audio_devices_changed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
