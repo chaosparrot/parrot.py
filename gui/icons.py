@@ -6,7 +6,7 @@ b) theme colours, including focus and disabled
 c) sharp at any size or screen scale
 """
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication
 
 from gui import theme
@@ -54,12 +54,33 @@ def _draw_pause(painter, colour):
         painter.drawRoundedRect(QRectF(x, 0.20, 0.16, 0.60), 0.05, 0.05)
 
 
+def _draw_restart(painter, colour):
+    pen = QPen(colour, 0.13)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    # Qt angles: 0 at 3 o'clock, counter-clockwise, sixteenths of a degree.
+    painter.drawArc(QRectF(0.22, 0.22, 0.56, 0.56), 90 * 16, 300 * 16)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colour)
+    head = QPainterPath()
+    head.moveTo(0.50, 0.06)
+    head.lineTo(0.50, 0.32)
+    head.lineTo(0.74, 0.19)
+    head.closeSubpath()
+    painter.drawPath(head)
+
+
 def play():
     return _button_icon(_draw_play)
 
 
 def pause():
     return _button_icon(_draw_pause)
+
+
+def restart():
+    return _button_icon(_draw_restart)
 
 
 def _draw_dots(painter, colour):

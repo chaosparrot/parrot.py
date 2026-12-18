@@ -99,6 +99,15 @@ _STYLESHEET = Template("""
         background-color: $disabled_bg; color: $disabled_text;
         border-color: $border;
     }
+    /* combobox-popup: 0 drops the list below the box. Fusion's default centres
+       it on the box, over the toolbar, and ignores setMaxVisibleItems. */
+    QComboBox {
+        padding: 5px 8px; border-radius: $radius; background-color: $base;
+        border: 1px solid $control_border; combobox-popup: 0;
+    }
+    QComboBox:focus { border: 2px solid $focus; padding: 4px 7px; }
+    QComboBox:disabled { color: $disabled_text; border-color: $border; }
+    QComboBox QAbstractItemView { background-color: $base; selection-background-color: $accent; }
     QTreeWidget {
         border: 1px solid $border; border-radius: $radius;
         background-color: $base;

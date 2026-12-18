@@ -2,7 +2,7 @@ import os
 from PyQt6.QtCore import Qt, QEvent, QTimer, QElapsedTimer, QSize, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QPushButton
 from gui.widgets.audio_graph import AudioGraph, GRAPH_DISPLAY_WAVEFORM
-from gui.services import playback
+from gui.services import audio_devices, playback
 from gui import components, icons, theme
 from gui.formatters import recorded_at, duration_text
 from lib.recordings import get_recorded_at
@@ -247,7 +247,10 @@ class RecordingCard(QFrame):
                 self._samples[start_sample:end_sample], self._sample_rate)
         except playback.PlaybackError:
             self._show_stopped()
-            self.playback_failed.emit("The default playback device would not open.")
+            device = audio_devices.output_name() or "the playback device"
+            self.playback_failed.emit(
+                f"Couldn't play through {device}. If it was unplugged, plug it "
+                "back in and Rescan devices under Audio, or pick another Output.")
             return
 
         self._playing = True
