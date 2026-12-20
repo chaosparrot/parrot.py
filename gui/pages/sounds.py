@@ -94,6 +94,12 @@ class SoundsPage(QWidget):
         self._setup_ui()
         self._sound_list_populate()
         self.app_state.recordings_changed.connect(self._sound_list_populate)
+        # Rescan stops playback under a playing card
+        self.app_state.audio_devices_changed.connect(self._cards_stop)
+
+    def _cards_stop(self):
+        for card in self._cards:
+            card.stop()
 
     def _setup_ui(self):
         layout = QHBoxLayout(self)
